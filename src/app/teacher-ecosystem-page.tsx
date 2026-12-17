@@ -1,4 +1,7 @@
 import { parseFilters } from "@/lib/teacher-plaza-filters";
+import { cookies } from "next/headers";
+import { complex, guard, visitorCookie } from "@/lib/plaza-guard";
+import PlazaCheck from "@/components/plaza-check";
 import PortalWorkspace from "@/components/portal-workspace";
 import TeacherPlaza from "@/components/teacher-plaza";
 import { listFilteredTeacherWorks, listFeaturedTeacherWorks, teacherWorkFacets, type PublicTeacherWork } from "@/lib/teacher-ecosystem";
@@ -20,6 +23,10 @@ export default async function TeacherEcosystemPage({ locale, searchParams }: {
   const filters = parseFilters(favoritesOnly ? {} : values);
   const requested = Number.parseInt(value("page"), 10);
   const user = await readSessionUser(await sessionCookieValue());
+  if (!user && !favoritesOnly && complex(values)) {
+    const check = await guard((await cookies()).get(visitorCookie)?.value);
+    if (check) return <PlazaCheck siteKey={check.siteKey} locale={locale} />;
+  }
   if (favoritesOnly && !user) {
     const next = `${teacherEcosystemPath(locale)}?view=favorites`;
     redirect(`${loginPath(locale)}?next=${encodeURIComponent(next)}`);

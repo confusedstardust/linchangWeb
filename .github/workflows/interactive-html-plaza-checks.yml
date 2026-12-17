@@ -24,7 +24,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx prisma generate
-      - run: node --test tests/teacher-plaza-filters.test.mjs
+      - run: node --test tests/teacher-plaza-filters.test.mjs tests/plaza-guard.test.mjs
       - run: npm run build
         env:
           DATABASE_URL: mysql://user:pass@127.0.0.1:3306/narrativeos

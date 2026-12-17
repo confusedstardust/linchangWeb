@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { configErrorResponse } from "@/lib/auth/http";
+import { configErrorResponse, sessionCookieValue } from "@/lib/auth/http";
+import { readSessionUser } from "@/lib/auth/session";
+import { guard, visitorCookie } from "@/lib/plaza-guard";
 import { listPublishedTeacherWorks } from "@/lib/teacher-ecosystem";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,14 @@ export async function GET(request: NextRequest) {
     const offset = rawOffset === null ? undefined : Number(rawOffset);
     if (!Number.isInteger(limit) || limit < 1 || limit > 30 || (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0))) {
       return NextResponse.json({ error: "Invalid pagination" }, { status: 400 });
+    }
+    if ((offset ?? (page - 1) * limit) >= 60 || page > 5 || limit > 24) {
+      if (!await readSessionUser(await sessionCookieValue())) {
+        const check = await guard(request.cookies.get(visitorCookie)?.value);
+        if (check) return NextResponse.json({
+          error: check.status === 403 ? "verification_required" : "rate_limited", siteKey: check.siteKey,
+        }, { status: check.status, headers: { "Cache-Control": "private, no-store" } });
+      }
     }
     const result = await listPublishedTeacherWorks(query, page, limit, offset);
     // Next's listening address may be 0.0.0.0 behind a proxy or in local dev.

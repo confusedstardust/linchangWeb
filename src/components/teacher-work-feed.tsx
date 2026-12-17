@@ -7,6 +7,7 @@ import type { PublicTeacherWork } from "@/lib/teacher-ecosystem";
 import { teacherEcosystemPath, type Locale } from "@/lib/i18n";
 import type { TeacherPlazaMessages } from '@/lib/messages/teacher-plaza';
 import TeacherWorkLink from "./teacher-work-link";
+import PlazaCheck from "./plaza-check";
 type Copy = Pick<TeacherPlazaMessages, 'works' | 'clear' | 'empty' | 'emptyHint' | 'description' | 'author' | 'enter' | 'practice' | 'feed'>;
 type Batch = { works: PublicTeacherWork[]; total: number; nextOffset: number; hasMore: boolean };
 export default function TeacherWorkFeed({ query, locale, copy }: { query: string; locale: Locale; copy: Copy }) {
@@ -16,6 +17,7 @@ export default function TeacherWorkFeed({ query, locale, copy }: { query: string
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [challenge, setChallenge] = useState<string | null>(null);
   const gallery = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const offset = useRef(0);
@@ -33,6 +35,14 @@ export default function TeacherWorkFeed({ query, locale, copy }: { query: string
     try {
       const params = new URLSearchParams({ q: query, offset: String(offset.current), limit: String(limit) });
       const response = await fetch(`/api/teacher-ecosystem/works?${params}`, { signal: request.signal });
+      if (response.status === 403 || response.status === 429) {
+        const data = await response.json();
+        if (data.error === "verification_required" || data.error === "rate_limited") {
+          setChallenge(data.siteKey ?? "");
+          setError(true);
+          return;
+        }
+      }
       if (!response.ok) throw new Error("Work list unavailable");
       const batch = await response.json() as Batch;
       if (request.signal.aborted) return;
@@ -102,7 +112,11 @@ export default function TeacherWorkFeed({ query, locale, copy }: { query: string
       </section>
 
     {!loading && !error && !works.length ? <section className="ecosystem-empty"><span aria-hidden="true">◇</span><h2>{copy.empty}</h2><p>{copy.emptyHint}</p></section> : null}
-    <div ref={sentinel} className="ecosystem-feed-status" role="status" aria-live="polite">
+    {challenge !== null && <PlazaCheck siteKey={challenge} locale={locale} onPass={() => {
+      setChallenge(null);
+      void load();
+    }} />}
+    <div hidden={challenge !== null} ref={sentinel} className="ecosystem-feed-status" role="status" aria-live="polite">
       {loading ? text.loading : error ? <><span data-selectable>{text.error}</span><button type="button" onClick={() => void load()}>{text.retry}</button></> : hasMore ? <button type="button" onClick={() => void load()}>{text.more}</button> : works.length ? text.end : null}
     </div>
   </>;
